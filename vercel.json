@@ -1,0 +1,12 @@
+{
+  "version": 2,
+  "buildCommand": "npm run build",
+  "outputDirectory": "client/dist",
+  "builds": [
+    { "src": "server/api/[...all].ts", "use": "@vercel/node" }
+  ],
+  "rewrites": [
+    { "source": "/(auth|cv|jobs|apply|user)(/.*)?", "destination": "/server/api/[...all]" },
+    { "source": "/uploads/(.*)", "destination": "/server/api/[...all]" }
+  ]
+}
