@@ -307,12 +307,29 @@ If you get "Error 400: redirect_uri_mismatch":
 
 ## 🚀 Production Deployment
 
-When ready to deploy:
+### Vercel Deployment
+
+1. **Connect your repository** to Vercel
+2. **Configure build settings**:
+   - Framework Preset: `Other`
+   - Root Directory: `./`
+   - Build Command: `npm run build`
+   - Output Directory: `client/dist`
+   - Install Command: (leave empty - Vercel will auto-detect)
+
+3. **Set environment variables** in Vercel dashboard:
+   - Copy all variables from your `.env` file
+   - Add production database credentials
+   - Update `GOOGLE_REDIRECT_URI` to your Vercel domain
+
+4. **Deploy**: Vercel will automatically build and deploy
+
+### Other Platforms
 
 1. Read `DEPLOYMENT.md` for full instructions
 2. Update `.env` with production values
 3. Build both client and server
-4. Deploy to your preferred platform (Vercel, AWS, etc.)
+4. Deploy to your preferred platform (AWS, Railway, etc.)
 
 ---
 
