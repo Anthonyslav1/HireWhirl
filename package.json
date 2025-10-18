@@ -1,6 +1,6 @@
 {
   "name": "hirewhirl-autoapply",
-  "version": "1.0.0",
+  "version": "1.0.1",
   "description": "HireWhirl Autoapply - AI-powered job application automation",
   "private": true,
   "scripts": {
