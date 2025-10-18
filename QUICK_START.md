@@ -315,7 +315,7 @@ If you get "Error 400: redirect_uri_mismatch":
    - Root Directory: `./`
    - Build Command: `npm run build`
    - Output Directory: `client/dist`
-   - Install Command: `npm run install:all`
+   - Install Command: `npm install && cd server && npm install && cd ../client && npm install`
 
 3. **Set environment variables** in Vercel dashboard:
    - Copy all variables from your `.env` file
