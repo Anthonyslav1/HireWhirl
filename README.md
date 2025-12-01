@@ -33,7 +33,7 @@ HireWhirl is a modern, intelligent job application platform that leverages AI to
 ### Prerequisites
 - Node.js 18+
 - MySQL database
-- OpenAI API key
+- Gemini API key
 - Google OAuth credentials (for Gmail integration)
 - Optional: Tavily API key, SerpAPI key, TwitterAPI.io key
 

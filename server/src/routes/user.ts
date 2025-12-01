@@ -1,14 +1,13 @@
 import { Router } from 'express';
 import { requireAuth, AuthedRequest } from '../middleware/session';
-import { getDbAdapter } from '../db';
+import { User, EmailToken, Resume } from '../models';
 
 const router = Router();
 
 router.get('/me', requireAuth, async (req: AuthedRequest, res) => {
   try {
-    const dbAdapter = getDbAdapter();
-    const user = await dbAdapter.prepare('SELECT id, email, name FROM users WHERE id = ?').get([req.userId]);
-    const token = await dbAdapter.prepare('SELECT 1 FROM email_tokens WHERE user_id = ?').get([req.userId]);
+    const user = await User.findById(req.userId).select('id email name');
+    const token = await EmailToken.findById(req.userId);
     res.json({ user, emailConnected: !!token });
   } catch (e: any) {
     res.status(500).json({ error: e?.message || 'Failed' });
@@ -17,13 +16,14 @@ router.get('/me', requireAuth, async (req: AuthedRequest, res) => {
 
 router.get('/resume', requireAuth, async (req: AuthedRequest, res) => {
   try {
-    const dbAdapter = getDbAdapter();
-    const resume = await dbAdapter
-      .prepare(
-        `SELECT id, original_filename, mime_type, path, SUBSTRING(text_content, 1, 500) as text_preview, created_at
-         FROM resumes WHERE user_id = ? ORDER BY created_at DESC LIMIT 1`
-      )
-      .get([req.userId]);
+    const resume = await Resume.findOne({ user_id: req.userId })
+      .sort({ created_at: -1 })
+      .select('id original_filename mime_type path text_content created_at');
+
+    if (resume && resume.text_content) {
+      resume.text_content = resume.text_content.substring(0, 500);
+    }
+
     res.json({ resume });
   } catch (e: any) {
     res.status(500).json({ error: e?.message || 'Failed' });

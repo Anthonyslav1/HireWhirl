@@ -5,10 +5,10 @@ import fs from 'fs';
 import os from 'os';
 import { requireAuth, AuthedRequest } from '../middleware/session';
 import { parseResume } from '../services/cv';
-import { getDbAdapter } from '../db';
 import { uid } from '../utils';
 import { uploadLimiter, validateFileUpload, asyncHandler } from '../middleware/security';
 import { invalidateUserCache } from '../middleware/cache';
+import { Resume } from '../models';
 
 const router = Router();
 
@@ -34,37 +34,42 @@ const upload = multer({ storage, limits: { fileSize: isServerless ? serverlessLi
 
 router.post('/upload', requireAuth, uploadLimiter, upload.single('file'), validateFileUpload, asyncHandler(async (req: UploadRequest, res) => {
   if (!req.file) return res.status(400).json({ error: 'No file uploaded' });
-    const absPath = req.file.path;
-    const relPath = path.relative(process.cwd(), absPath).replace(/\\/g, '/');
-    const text = await parseResume(absPath, req.file.mimetype);
+  const absPath = req.file.path;
+  const relPath = path.relative(process.cwd(), absPath).replace(/\\/g, '/');
+  const text = await parseResume(absPath, req.file.mimetype);
 
-    const dbAdapter = getDbAdapter();
-    const id = uid();
-    await dbAdapter.prepare(
-      `INSERT INTO resumes (id, user_id, original_filename, mime_type, path, text_content) VALUES (?,?,?,?,?,?)`
-    ).run([id, req.userId, req.file.originalname, req.file.mimetype, relPath, text]);
+  const id = uid();
+  await Resume.create({
+    _id: id,
+    user_id: req.userId,
+    original_filename: req.file.originalname,
+    mime_type: req.file.mimetype,
+    path: relPath,
+    text_content: text
+  });
 
-    // Invalidate user cache after upload
-    invalidateUserCache(req.userId!);
+  // Invalidate user cache after upload
+  invalidateUserCache(req.userId!);
 
-    res.json({
-      id,
-      original_filename: req.file.originalname,
-      mime_type: req.file.mimetype,
-      url: `/${relPath}`,
-      text_preview: text.slice(0, 800),
-    });
+  res.json({
+    id,
+    original_filename: req.file.originalname,
+    mime_type: req.file.mimetype,
+    url: `/${relPath}`,
+    text_preview: text.slice(0, 800),
+  });
 }));
 
 router.get('/latest', requireAuth, async (req: AuthedRequest, res) => {
-  const dbAdapter = getDbAdapter();
-  const row = await dbAdapter
-    .prepare(
-      `SELECT id, original_filename, mime_type, path, SUBSTRING(text_content, 1, 800) as text_preview, created_at
-       FROM resumes WHERE user_id = ? ORDER BY created_at DESC LIMIT 1`
-    )
-    .get([req.userId]);
-  res.json({ resume: row || null });
+  const resume = await Resume.findOne({ user_id: req.userId })
+    .sort({ created_at: -1 })
+    .select('id original_filename mime_type path text_content created_at');
+
+  if (resume && resume.text_content) {
+    resume.text_content = resume.text_content.substring(0, 800);
+  }
+
+  res.json({ resume: resume || null });
 });
 
 export default router;

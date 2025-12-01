@@ -47,7 +47,7 @@ export const aiLimiter = rateLimit({
 export const speedLimiter = slowDown({
   windowMs: 15 * 60 * 1000, // 15 minutes
   delayAfter: 50, // Allow 50 requests per 15 minutes at full speed
-  delayMs: 500, // Add 500ms delay per request above delayAfter
+  delayMs: () => 500, // Add 500ms delay per request above delayAfter
   maxDelayMs: 20000, // Maximum delay of 20 seconds
 });
 

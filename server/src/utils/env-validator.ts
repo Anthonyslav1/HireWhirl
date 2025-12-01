@@ -6,21 +6,17 @@
 interface EnvConfig {
   PORT: number;
   CORS_ORIGIN: string;
-  MYSQL_HOST: string;
-  MYSQL_PORT: number;
-  MYSQL_USER: string;
-  MYSQL_PASSWORD: string;
-  MYSQL_DATABASE: string;
-  MYSQL_SSL: boolean;
+  MONGODB_URI: string;
   APP_URL: string;
   SERVER_URL: string;
-  OPENAI_API_KEY: string;
-  OPENAI_MODEL: string;
+  GEMINI_API_KEY: string;
+  GEMINI_MODEL: string;
   GOOGLE_CLIENT_ID: string;
   GOOGLE_CLIENT_SECRET: string;
   GOOGLE_REDIRECT_URI: string;
   // Optional
   TAVILY_API_KEY?: string;
+  BRAVE_API_KEY?: string;
   SERPAPI_API_KEY?: string;
   TWITTERAPI_IO_API_KEY?: string;
   NODE_ENV?: string;
@@ -28,11 +24,8 @@ interface EnvConfig {
 }
 
 const required = [
-  'MYSQL_HOST',
-  'MYSQL_USER',
-  'MYSQL_PASSWORD',
-  'MYSQL_DATABASE',
-  'OPENAI_API_KEY',
+  'MONGODB_URI',
+  'GEMINI_API_KEY',
   'GOOGLE_CLIENT_ID',
   'GOOGLE_CLIENT_SECRET',
 ];
@@ -40,11 +33,9 @@ const required = [
 const optional = [
   'PORT',
   'CORS_ORIGIN',
-  'MYSQL_PORT',
-  'MYSQL_SSL',
   'APP_URL',
   'SERVER_URL',
-  'OPENAI_MODEL',
+  'GEMINI_MODEL',
   'GOOGLE_REDIRECT_URI',
   'TAVILY_API_KEY',
   'SERPAPI_API_KEY',
@@ -73,10 +64,6 @@ export function validateEnv(): void {
   }
 
   // Validate formats
-  if (process.env.MYSQL_PORT && isNaN(parseInt(process.env.MYSQL_PORT))) {
-    invalid.push('MYSQL_PORT must be a number');
-  }
-
   if (process.env.PORT && isNaN(parseInt(process.env.PORT))) {
     invalid.push('PORT must be a number');
   }
@@ -115,28 +102,24 @@ export function validateEnv(): void {
   console.log('✓ Environment variables validated successfully');
   console.log(`  - Environment: ${process.env.NODE_ENV || 'development'}`);
   console.log(`  - Port: ${process.env.PORT || '5055'}`);
-  console.log(`  - Database: ${process.env.MYSQL_DATABASE}`);
-  console.log(`  - OpenAI Model: ${process.env.OPENAI_MODEL || 'gpt-4o'}`);
+  console.log(`  - Database: ${process.env.MONGODB_URI}`);
+  console.log(`  - Gemini Model: ${process.env.GEMINI_MODEL || 'gemini-2.0-flash-exp'}`);
 }
 
 export function getEnv(): EnvConfig {
   return {
     PORT: parseInt(process.env.PORT || '5055', 10),
     CORS_ORIGIN: process.env.CORS_ORIGIN || 'http://localhost:5173',
-    MYSQL_HOST: process.env.MYSQL_HOST!,
-    MYSQL_PORT: parseInt(process.env.MYSQL_PORT || '3306', 10),
-    MYSQL_USER: process.env.MYSQL_USER!,
-    MYSQL_PASSWORD: process.env.MYSQL_PASSWORD!,
-    MYSQL_DATABASE: process.env.MYSQL_DATABASE!,
-    MYSQL_SSL: (process.env.MYSQL_SSL || 'false').toLowerCase() === 'true',
+    MONGODB_URI: process.env.MONGODB_URI!,
     APP_URL: process.env.APP_URL || 'http://localhost:5173',
     SERVER_URL: process.env.SERVER_URL || 'http://localhost:5055',
-    OPENAI_API_KEY: process.env.OPENAI_API_KEY!,
-    OPENAI_MODEL: process.env.OPENAI_MODEL || 'gpt-4o',
+  GEMINI_API_KEY: process.env.GEMINI_API_KEY!,
+  GEMINI_MODEL: process.env.GEMINI_MODEL || 'gemini-2.0-flash-exp',
     GOOGLE_CLIENT_ID: process.env.GOOGLE_CLIENT_ID!,
     GOOGLE_CLIENT_SECRET: process.env.GOOGLE_CLIENT_SECRET!,
     GOOGLE_REDIRECT_URI: process.env.GOOGLE_REDIRECT_URI || 'http://localhost:5055/auth/google/callback',
     TAVILY_API_KEY: process.env.TAVILY_API_KEY,
+    BRAVE_API_KEY: process.env.BRAVE_API_KEY,
     SERPAPI_API_KEY: process.env.SERPAPI_API_KEY,
     TWITTERAPI_IO_API_KEY: process.env.TWITTERAPI_IO_API_KEY,
     NODE_ENV: process.env.NODE_ENV,

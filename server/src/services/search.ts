@@ -1,11 +1,12 @@
 import axios from 'axios';
 import { env } from '../config';
-import { extractRequirements, generateSynonyms } from './openai';
+import { extractRequirements, generateSynonyms } from './gemini';
 import { extractEmails } from '../utils';
 import { JobPost, JobRequirements } from '../types';
 import { uid } from '../utils';
+import { findBestContactInfo, extractCompanyName } from './contact-finder';
 
-export interface SearchResult extends JobPost {}
+export interface SearchResult extends JobPost { }
 
 export async function searchTwitterAdvanced(params: {
   user_id: string;
@@ -80,7 +81,7 @@ export async function searchTwitterAdvanced(params: {
         .filter((arr) => arr.length > 1)
         .map((arr) => `(${arr.map((t) => `"${t}"`).join(' OR ')})`);
       if (groups.length) parts.push(groups.join(' '));
-    } catch {}
+    } catch { }
   }
 
   const builtQuery = parts.join(' ').replace(/\s+/g, ' ').trim();
@@ -95,18 +96,34 @@ export async function searchTwitterAdvanced(params: {
     const results: SearchResult[] = await Promise.all(
       tweets.map(async (t: any) => {
         const raw: string = t.text || '';
-        const emails = extractEmails(raw);
         let requirements: JobRequirements | undefined;
-        try { requirements = await extractRequirements(raw); } catch {}
+        try { requirements = await extractRequirements(raw); } catch { }
+
+        // Extract company name and find best contact
+        const company = extractCompanyName(raw);
+        const contactInfo = await findBestContactInfo(raw, company);
+
+        // Generate proper Twitter post URL
+        let postUrl = t.url;
+        if (!postUrl && t.id) {
+          // Try to get the username if available
+          const username = t.user?.username || t.author?.username;
+          if (username) {
+            postUrl = `https://twitter.com/${username}/status/${t.id}`;
+          } else {
+            postUrl = `https://twitter.com/i/web/status/${t.id}`;
+          }
+        }
+
         return {
           id: uid(),
           user_id,
           source: 'twitter',
-          url: t.url || (t.id ? `https://twitter.com/i/web/status/${t.id}` : undefined),
-          title: undefined,
-          company: undefined,
+          url: postUrl,
+          title: `Job Post by ${t.user?.name || t.author?.name || 'User'}`,
+          company: company || undefined,
           location: requirements?.location,
-          contact_email: emails[0] || null,
+          contact_email: contactInfo?.email || null,
           raw_text: raw,
           requirements_json: requirements,
         } as SearchResult;
@@ -133,41 +150,134 @@ async function tavilySearch(query: string, options?: { site?: string }) {
 
 export async function searchWeb(query: string, user_id: string): Promise<SearchResult[]> {
   const results = await tavilySearch(query);
-  return normalizeWebResults(results, user_id, 'web');
+  return await normalizeWebResults(results, user_id, 'web');
 }
 
 export async function searchLinkedIn(query: string, user_id: string): Promise<SearchResult[]> {
-  // Use web search constrained to LinkedIn posts
-  const results = await tavilySearch(query, { site: 'linkedin.com' });
-  return normalizeWebResults(results, user_id, 'linkedin');
+  // Search for personal LinkedIn posts about jobs/hiring
+  const personalPostQueries = [
+    `${query} site:linkedin.com "I'm hiring" OR "we're hiring" OR "looking for" OR "join our team"`,
+    `${query} site:linkedin.com "open position" OR "job opening" OR "career opportunity"`,
+    `${query} site:linkedin.com "hiring" OR "recruiting" OR "talent"`,
+  ];
+
+  const allResults: SearchResult[] = [];
+
+  for (const searchQuery of personalPostQueries) {
+    try {
+      const results = await tavilySearch(searchQuery);
+      const normalizedResults = await normalizeWebResults(results, user_id, 'linkedin');
+      allResults.push(...normalizedResults);
+    } catch (error) {
+      console.warn(`LinkedIn personal post search failed for query: ${searchQuery}`, error);
+    }
+  }
+
+  // Remove duplicates based on URL
+  const uniqueResults = allResults.filter((result, index, self) =>
+    index === self.findIndex(r => r.url === result.url)
+  );
+
+  return uniqueResults;
 }
 
 export async function searchTwitter(query: string, user_id: string): Promise<SearchResult[]> {
-  const { results } = await searchTwitterAdvanced({
-    user_id,
-    query,
-    queryType: 'Latest',
-    includeJobFilters: true,
-    lang: 'en',
-  });
-  return results;
+  // Search for personal Twitter posts about jobs/hiring
+  const personalPostQueries = [
+    `${query} (hiring OR "we're hiring" OR "I'm hiring" OR "looking for" OR "join our team")`,
+    `${query} (job OR position OR opportunity OR career) (hiring OR recruiting OR talent)`,
+    `${query} (open position OR job opening OR career opportunity)`,
+  ];
+
+  const allResults: SearchResult[] = [];
+
+  for (const searchQuery of personalPostQueries) {
+    try {
+      const { results } = await searchTwitterAdvanced({
+        user_id,
+        query: searchQuery,
+        queryType: 'Latest',
+        includeJobFilters: false, // We're already including job terms in our query
+        lang: 'en',
+      });
+      allResults.push(...results);
+    } catch (error) {
+      console.warn(`Twitter personal post search failed for query: ${searchQuery}`, error);
+    }
+  }
+
+  // Remove duplicates based on URL
+  const uniqueResults = allResults.filter((result, index, self) =>
+    index === self.findIndex(r => r.url === result.url)
+  );
+
+  return uniqueResults;
 }
 
-function normalizeWebResults(results: Array<{ url: string; title?: string; content?: string }>, user_id: string, source: 'web' | 'linkedin'): SearchResult[] {
-  return results.map((r) => {
+/**
+ * Search for personal posts from individuals on LinkedIn and Twitter
+ */
+export async function searchPersonalPosts(query: string, user_id: string): Promise<SearchResult[]> {
+  const allResults: SearchResult[] = [];
+
+  // Search LinkedIn personal posts
+  try {
+    const linkedinResults = await searchLinkedIn(query, user_id);
+    allResults.push(...linkedinResults);
+  } catch (error) {
+    console.warn('LinkedIn personal post search failed:', error);
+  }
+
+  // Search Twitter personal posts
+  try {
+    const twitterResults = await searchTwitter(query, user_id);
+    allResults.push(...twitterResults);
+  } catch (error) {
+    console.warn('Twitter personal post search failed:', error);
+  }
+
+  // Remove duplicates and sort by relevance
+  const uniqueResults = allResults.filter((result, index, self) =>
+    index === self.findIndex(r => r.url === result.url)
+  );
+
+  // Sort by source priority (LinkedIn first, then Twitter)
+  return uniqueResults.sort((a, b) => {
+    if (a.source === 'linkedin' && b.source !== 'linkedin') return -1;
+    if (a.source !== 'linkedin' && b.source === 'linkedin') return 1;
+    return 0;
+  });
+}
+
+async function normalizeWebResults(results: Array<{ url: string; title?: string; content?: string }>, user_id: string, source: 'web' | 'linkedin'): Promise<SearchResult[]> {
+  return Promise.all(results.map(async (r) => {
     const raw = r.content || '';
-    const emails = extractEmails(raw);
+    const company = extractCompanyName(raw);
+    const contactInfo = await findBestContactInfo(raw, company);
+
+    // Enhance title for personal posts
+    let enhancedTitle = r.title;
+    if (source === 'linkedin' && raw.includes('hiring') || raw.includes('looking for')) {
+      // Try to extract the person's name or company from the content
+      const nameMatch = raw.match(/(?:I'm|We're|I am|We are)\s+([A-Z][a-zA-Z\s&.,-]+?)(?:\s|$|,|\.|!|\?)/i);
+      if (nameMatch) {
+        enhancedTitle = `Job Post by ${nameMatch[1].trim()}`;
+      } else if (company) {
+        enhancedTitle = `Job Post at ${company}`;
+      }
+    }
+
     return {
       id: uid(),
       user_id,
       source,
       url: r.url,
-      title: r.title,
-      company: undefined,
+      title: enhancedTitle,
+      company: company || undefined,
       location: undefined,
-      contact_email: emails[0] || null,
+      contact_email: contactInfo?.email || null,
       raw_text: raw,
       requirements_json: undefined,
     } as SearchResult;
-  });
+  }));
 }

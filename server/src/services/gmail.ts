@@ -1,11 +1,11 @@
 import { google } from 'googleapis';
 import { env } from '../config';
-import { getDb } from '../db';
-import { TokenRecord } from '../types';
+import { EmailToken } from '../models';
 import { uid } from '../utils';
 
 const SCOPES = [
   'https://www.googleapis.com/auth/gmail.send',
+  'https://www.googleapis.com/auth/gmail.compose',
   'openid',
   'email',
   'profile',
@@ -36,47 +36,39 @@ export async function exchangeCodeForTokens(code: string) {
 }
 
 export async function saveUserTokens(user_id: string, tokens: any) {
-  const db = getDb();
-  const rec: TokenRecord = {
-    user_id,
+  const updateData: any = {
     provider: 'google',
     access_token: tokens.access_token,
-    refresh_token: tokens.refresh_token,
-    expiry_date: tokens.expiry_date,
-    scope: tokens.scope,
-    token_type: tokens.token_type,
   };
-  // MySQL syntax for upsert
-  await db.execute(
-    `INSERT INTO email_tokens (user_id, provider, access_token, refresh_token, expiry_date, scope, token_type)
-     VALUES (?, ?, ?, ?, ?, ?, ?)
-     ON DUPLICATE KEY UPDATE
-      access_token=VALUES(access_token),
-      refresh_token=COALESCE(VALUES(refresh_token), email_tokens.refresh_token),
-      expiry_date=VALUES(expiry_date),
-      scope=VALUES(scope),
-      token_type=VALUES(token_type)`,
-    [rec.user_id, rec.provider, rec.access_token, rec.refresh_token, rec.expiry_date, rec.scope, rec.token_type]
+
+  if (tokens.refresh_token) updateData.refresh_token = tokens.refresh_token;
+  if (tokens.expiry_date) updateData.expiry_date = tokens.expiry_date;
+  if (tokens.scope) updateData.scope = tokens.scope;
+  if (tokens.token_type) updateData.token_type = tokens.token_type;
+
+  await EmailToken.findOneAndUpdate(
+    { _id: user_id },
+    { $set: updateData },
+    { upsert: true, new: true }
   );
 }
 
 export async function getUserOAuth(user_id: string) {
-  const db = getDb();
-  const [rows] = await db.execute('SELECT * FROM email_tokens WHERE user_id = ?', [user_id]);
-  const row = Array.isArray(rows) && rows.length > 0 ? rows[0] as TokenRecord : undefined;
-  if (!row) return null;
+  const token = await EmailToken.findById(user_id);
+  if (!token) return null;
+
   const oAuth2Client = createOAuthClient();
   oAuth2Client.setCredentials({
-    access_token: row.access_token,
-    refresh_token: row.refresh_token,
-    expiry_date: row.expiry_date,
-    scope: row.scope,
-    token_type: row.token_type,
+    access_token: token.access_token,
+    refresh_token: token.refresh_token,
+    expiry_date: token.expiry_date,
+    scope: token.scope,
+    token_type: token.token_type,
   });
   return oAuth2Client;
 }
 
-function toBase64Url(str: string) {
+export function toBase64Url(str: string) {
   return Buffer.from(str).toString('base64').replace(/\+/g, '-').replace(/\//g, '_').replace(/=+$/, '');
 }
 
@@ -135,4 +127,70 @@ export async function getUserEmailAddress(user_id: string): Promise<string> {
   const gmail = google.gmail({ version: 'v1', auth });
   const prof = await gmail.users.getProfile({ userId: 'me' });
   return prof.data.emailAddress || '';
+}
+
+export async function createDraft(params: {
+  user_id: string;
+  to: string;
+  subject: string;
+  body: string;
+}): Promise<string> {
+  const { user_id, to, subject, body } = params;
+  const auth = await getUserOAuth(user_id);
+  if (!auth) throw Object.assign(new Error('Email not connected'), { status: 400 });
+
+  const fromEmail = await getUserEmailAddress(user_id);
+  const lines: string[] = [];
+  lines.push(`From: ${fromEmail}`);
+  lines.push(`To: ${to}`);
+  lines.push(`Subject: ${subject}`);
+  lines.push('MIME-Version: 1.0');
+  lines.push('Content-Type: text/plain; charset="UTF-8"');
+  lines.push('');
+  lines.push(body);
+
+  const raw = toBase64Url(lines.join('\r\n'));
+  const gmail = google.gmail({ version: 'v1', auth });
+  const res = await gmail.users.drafts.create({
+    userId: 'me',
+    requestBody: {
+      message: { raw }
+    }
+  });
+
+  return res.data.id || '';
+}
+
+export async function updateDraft(params: {
+  user_id: string;
+  draft_id: string;
+  to: string;
+  subject: string;
+  body: string;
+}): Promise<string> {
+  const { user_id, draft_id, to, subject, body } = params;
+  const auth = await getUserOAuth(user_id);
+  if (!auth) throw Object.assign(new Error('Email not connected'), { status: 400 });
+
+  const fromEmail = await getUserEmailAddress(user_id);
+  const lines: string[] = [];
+  lines.push(`From: ${fromEmail}`);
+  lines.push(`To: ${to}`);
+  lines.push(`Subject: ${subject}`);
+  lines.push('MIME-Version: 1.0');
+  lines.push('Content-Type: text/plain; charset="UTF-8"');
+  lines.push('');
+  lines.push(body);
+
+  const raw = toBase64Url(lines.join('\r\n'));
+  const gmail = google.gmail({ version: 'v1', auth });
+  const res = await gmail.users.drafts.update({
+    userId: 'me',
+    id: draft_id,
+    requestBody: {
+      message: { raw }
+    }
+  });
+
+  return res.data.id || '';
 }

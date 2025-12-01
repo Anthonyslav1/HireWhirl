@@ -28,6 +28,7 @@ import cvRouter from './routes/cv';
 import jobsRouter from './routes/jobs';
 import applyRouter from './routes/apply';
 import userRouter from './routes/user';
+import draftsRouter from './routes/drafts';
 
 const app = express();
 
@@ -129,6 +130,7 @@ app.use('/cv', cvRouter);
 app.use('/jobs', jobsRouter);
 app.use('/apply', applyRouter);
 app.use('/user', userRouter);
+app.use('/drafts', draftsRouter);
 
 // 404 handler
 app.use((req, res) => {
