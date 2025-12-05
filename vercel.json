@@ -4,26 +4,27 @@
   "buildCommand": "npm run build",
   "outputDirectory": "dist",
   "functions": {
-    "server/api/[...all].ts": {
-      "includeFiles": "server/**"
+    "api/[...all].ts": {
+      "memory": 1024,
+      "maxDuration": 30
     }
   },
   "rewrites": [
     {
       "source": "/api/(.*)",
-      "destination": "/server/api/[...all]"
+      "destination": "/api/[...all]"
     },
     {
       "source": "/(auth|cv|jobs|apply|user|drafts)(.*)",
-      "destination": "/server/api/[...all]"
+      "destination": "/api/[...all]"
     },
     {
       "source": "/uploads/(.*)",
-      "destination": "/server/api/[...all]"
+      "destination": "/api/[...all]"
     },
     {
       "source": "/health",
-      "destination": "/server/api/[...all]"
+      "destination": "/api/[...all]"
     },
     {
       "source": "/(.*)",
