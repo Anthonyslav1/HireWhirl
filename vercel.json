@@ -1,14 +1,25 @@
 {
   "version": 2,
-  "installCommand": "npm install",
   "buildCommand": "npm run build",
   "outputDirectory": "dist",
   "builds": [
-    { "src": "server/api/[...all].ts", "use": "@vercel/node" }
+    {
+      "src": "client/package.json",
+      "use": "@vercel/static-build",
+      "config": { "distDir": "client/dist" }
+    },
+    {
+      "src": "server/api/[...all].ts",
+      "use": "@vercel/node"
+    }
   ],
   "rewrites": [
     { "source": "/health", "destination": "/server/api/[...all]" },
-    { "source": "/(auth|cv|jobs|apply|user)(/.*)?", "destination": "/server/api/[...all]" },
+    { "source": "/(auth|cv|jobs|apply|user|drafts)(/.*)?", "destination": "/server/api/[...all]" },
     { "source": "/uploads/(.*)", "destination": "/server/api/[...all]" }
+  ],
+  "routes": [
+    { "src": "^/server/api/(.*)", "dest": "/server/api/[...all]" },
+    { "src": "^/((?!server/api).*)$", "dest": "/$1" }
   ]
 }
