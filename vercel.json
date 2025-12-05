@@ -4,11 +4,6 @@
   "outputDirectory": "dist",
   "builds": [
     {
-      "src": "client/package.json",
-      "use": "@vercel/static-build",
-      "config": { "distDir": "client/dist" }
-    },
-    {
       "src": "server/api/[...all].ts",
       "use": "@vercel/node"
     }
