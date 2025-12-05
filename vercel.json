@@ -16,10 +16,7 @@
   "rewrites": [
     { "source": "/health", "destination": "/server/api/[...all]" },
     { "source": "/(auth|cv|jobs|apply|user|drafts)(/.*)?", "destination": "/server/api/[...all]" },
-    { "source": "/uploads/(.*)", "destination": "/server/api/[...all]" }
-  ],
-  "routes": [
-    { "src": "^/server/api/(.*)", "dest": "/server/api/[...all]" },
-    { "src": "^/((?!server/api).*)$", "dest": "/$1" }
+    { "source": "/uploads/(.*)", "destination": "/server/api/[...all]" },
+    { "source": "/(.*)", "destination": "/index.html" }
   ]
 }
