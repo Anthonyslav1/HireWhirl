@@ -94,22 +94,23 @@ function maskSensitiveValue(key: string, value: string): string {
   return value;
 }
 
-export function validateEnv(): void {
+export interface ValidationResult {
+  valid: boolean;
+  missing: string[];
+  invalid: string[];
+  error?: string;
+}
+
+export function validateEnv(): ValidationResult {
   const missing: string[] = [];
   const invalid: string[] = [];
+  const isServerless = !!process.env.VERCEL || !!process.env.AWS_LAMBDA_FUNCTION_NAME;
 
   // Check required variables
   for (const key of required) {
     if (!process.env[key]) {
       missing.push(key);
     }
-  }
-
-  if (missing.length > 0) {
-    throw new Error(
-      `Missing required environment variables:\n${missing.map(k => `  - ${k}`).join('\n')}\n\n` +
-      `Please create a .env file in the server directory with these variables.`
-    );
   }
 
   // Validate formats
@@ -129,7 +130,7 @@ export function validateEnv(): void {
     }
   }
 
-  // Validate email
+  // Validate CORS origins
   if (process.env.CORS_ORIGIN) {
     const origins = process.env.CORS_ORIGIN.split(',');
     for (const origin of origins) {
@@ -141,14 +142,38 @@ export function validateEnv(): void {
     }
   }
 
+  const valid = missing.length === 0 && invalid.length === 0;
+  const errorMessages: string[] = [];
+
+  if (missing.length > 0) {
+    errorMessages.push(`Missing required environment variables:\n${missing.map(k => `  - ${k}`).join('\n')}`);
+  }
   if (invalid.length > 0) {
-    throw new Error(
-      `Invalid environment variable values:\n${invalid.map(msg => `  - ${msg}`).join('\n')}`
-    );
+    errorMessages.push(`Invalid environment variable values:\n${invalid.map(msg => `  - ${msg}`).join('\n')}`);
   }
 
-  // Log configuration status
+  const result: ValidationResult = {
+    valid,
+    missing,
+    invalid,
+    error: errorMessages.length > 0 ? errorMessages.join('\n\n') : undefined
+  };
+
+  // Log status
   logEnvStatus();
+
+  // In non-serverless mode, throw if invalid
+  if (!valid && !isServerless) {
+    throw new Error(result.error);
+  }
+
+  // In serverless mode, just return the result (don't throw)
+  if (!valid) {
+    console.error('❌ Environment validation failed:');
+    console.error(result.error);
+  }
+
+  return result;
 }
 
 export function getEnv(): EnvConfig {

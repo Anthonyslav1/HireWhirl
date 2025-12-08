@@ -32,19 +32,22 @@ import draftsRouter from './routes/drafts';
 
 const app = express();
 
+// Store validation result (for serverless debugging via /env-check)
+import type { ValidationResult } from './utils/env-validator';
+let envValidationResult: ValidationResult | null = null;
+
 // Validate environment variables on startup
 try {
-  validateEnv();
+  envValidationResult = validateEnv();
 } catch (error: any) {
+  // This only happens in non-serverless mode
   console.error('❌ Environment validation failed:');
   console.error(error.message);
-  // Don't use process.exit in serverless - throw instead
-  const isServerless = !!process.env.VERCEL || !!process.env.AWS_LAMBDA_FUNCTION_NAME;
-  if (!isServerless) {
-    process.exit(1);
-  }
-  // In serverless, we'll throw when the route is accessed instead
+  process.exit(1);
 }
+
+// Export for use in routes
+export { envValidationResult };
 
 // Trust proxy - required for rate limiting behind reverse proxy
 app.set('trust proxy', 1);
@@ -137,12 +140,13 @@ app.get('/env-check', (_req, res) => {
   });
 
   res.json({
+    status: envValidationResult?.valid ? 'ok' : 'env_validation_failed',
+    validationResult: envValidationResult,
     platform: process.env.VERCEL ? 'Vercel' : process.env.AWS_LAMBDA_FUNCTION_NAME ? 'AWS Lambda' : 'Standard',
     nodeVersion: process.version,
     environment: process.env.NODE_ENV || 'development',
     required: requiredVars.map(checkVar),
-    optional: optionalVars.map(checkVar),
-    allRequiredPresent: requiredVars.every(key => !!process.env[key])
+    optional: optionalVars.map(checkVar)
   });
 });
 
