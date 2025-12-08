@@ -27,6 +27,10 @@
       "destination": "/api/[...all]"
     },
     {
+      "source": "/env-check",
+      "destination": "/api/[...all]"
+    },
+    {
       "source": "/(.*)",
       "destination": "/index.html"
     }
