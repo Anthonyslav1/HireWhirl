@@ -124,6 +124,28 @@ if (process.env.NODE_ENV === 'production') {
 // Health
 app.get('/health', (_req, res) => res.json({ ok: true }));
 
+// Environment check endpoint for debugging
+app.get('/env-check', (_req, res) => {
+  const requiredVars = ['MONGODB_URI', 'GEMINI_API_KEY', 'GOOGLE_CLIENT_ID', 'GOOGLE_CLIENT_SECRET'];
+  const optionalVars = ['PORT', 'CORS_ORIGIN', 'APP_URL', 'SERVER_URL', 'GEMINI_MODEL',
+    'GOOGLE_REDIRECT_URI', 'TAVILY_API_KEY', 'SERPAPI_API_KEY', 'TWITTERAPI_IO_API_KEY', 'NODE_ENV'];
+
+  const checkVar = (key: string) => ({
+    key,
+    available: !!process.env[key],
+    length: process.env[key]?.length || 0
+  });
+
+  res.json({
+    platform: process.env.VERCEL ? 'Vercel' : process.env.AWS_LAMBDA_FUNCTION_NAME ? 'AWS Lambda' : 'Standard',
+    nodeVersion: process.version,
+    environment: process.env.NODE_ENV || 'development',
+    required: requiredVars.map(checkVar),
+    optional: optionalVars.map(checkVar),
+    allRequiredPresent: requiredVars.every(key => !!process.env[key])
+  });
+});
+
 // Static for uploaded CVs (dev and serverless tmp)
 const isServerless = !!process.env.VERCEL || !!process.env.AWS_LAMBDA_FUNCTION_NAME || process.env.SERVERLESS === '1';
 const uploadsDir = isServerless ? path.join(os.tmpdir(), 'uploads') : path.join(process.cwd(), 'uploads');

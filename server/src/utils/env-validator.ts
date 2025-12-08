@@ -45,6 +45,55 @@ const optional = [
   'COOKIE_DOMAIN',
 ];
 
+/**
+ * Logs the status of all environment variables
+ * Shows which required and optional vars are available
+ */
+export function logEnvStatus(): void {
+  console.log('\n📋 Environment Variables Status:');
+  console.log('================================');
+
+  console.log('\n🔐 Required Variables:');
+  for (const key of required) {
+    const value = process.env[key];
+    const status = value ? '✅' : '❌';
+    const preview = value ? maskSensitiveValue(key, value) : '(not set)';
+    console.log(`  ${status} ${key}: ${preview}`);
+  }
+
+  console.log('\n📦 Optional Variables:');
+  for (const key of optional) {
+    const value = process.env[key];
+    const status = value ? '✅' : '⚪';
+    const preview = value ? maskSensitiveValue(key, value) : '(not set)';
+    console.log(`  ${status} ${key}: ${preview}`);
+  }
+
+  console.log('\n🌍 Runtime Info:');
+  console.log(`  - Platform: ${process.env.VERCEL ? 'Vercel' : process.env.AWS_LAMBDA_FUNCTION_NAME ? 'AWS Lambda' : 'Standard'}`);
+  console.log(`  - Node Version: ${process.version}`);
+  console.log(`  - Environment: ${process.env.NODE_ENV || 'development'}`);
+  console.log('================================\n');
+}
+
+/**
+ * Masks sensitive values for logging
+ */
+function maskSensitiveValue(key: string, value: string): string {
+  const sensitiveKeys = ['SECRET', 'KEY', 'PASSWORD', 'TOKEN', 'URI'];
+  const isSensitive = sensitiveKeys.some(s => key.toUpperCase().includes(s));
+
+  if (isSensitive && value.length > 8) {
+    return `${value.substring(0, 4)}...${value.substring(value.length - 4)} (${value.length} chars)`;
+  }
+
+  if (value.length > 50) {
+    return `${value.substring(0, 30)}... (${value.length} chars)`;
+  }
+
+  return value;
+}
+
 export function validateEnv(): void {
   const missing: string[] = [];
   const invalid: string[] = [];
@@ -98,12 +147,8 @@ export function validateEnv(): void {
     );
   }
 
-  // Log configuration (hide sensitive data)
-  console.log('✓ Environment variables validated successfully');
-  console.log(`  - Environment: ${process.env.NODE_ENV || 'development'}`);
-  console.log(`  - Port: ${process.env.PORT || '5055'}`);
-  console.log(`  - Database: ${process.env.MONGODB_URI}`);
-  console.log(`  - Gemini Model: ${process.env.GEMINI_MODEL || 'gemini-2.0-flash-exp'}`);
+  // Log configuration status
+  logEnvStatus();
 }
 
 export function getEnv(): EnvConfig {
@@ -113,8 +158,8 @@ export function getEnv(): EnvConfig {
     MONGODB_URI: process.env.MONGODB_URI!,
     APP_URL: process.env.APP_URL || 'http://localhost:5173',
     SERVER_URL: process.env.SERVER_URL || 'http://localhost:5055',
-  GEMINI_API_KEY: process.env.GEMINI_API_KEY!,
-  GEMINI_MODEL: process.env.GEMINI_MODEL || 'gemini-2.0-flash-exp',
+    GEMINI_API_KEY: process.env.GEMINI_API_KEY!,
+    GEMINI_MODEL: process.env.GEMINI_MODEL || 'gemini-2.0-flash-exp',
     GOOGLE_CLIENT_ID: process.env.GOOGLE_CLIENT_ID!,
     GOOGLE_CLIENT_SECRET: process.env.GOOGLE_CLIENT_SECRET!,
     GOOGLE_REDIRECT_URI: process.env.GOOGLE_REDIRECT_URI || 'http://localhost:5055/auth/google/callback',
