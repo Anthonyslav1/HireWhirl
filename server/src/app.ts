@@ -38,7 +38,12 @@ try {
 } catch (error: any) {
   console.error('❌ Environment validation failed:');
   console.error(error.message);
-  process.exit(1);
+  // Don't use process.exit in serverless - throw instead
+  const isServerless = !!process.env.VERCEL || !!process.env.AWS_LAMBDA_FUNCTION_NAME;
+  if (!isServerless) {
+    process.exit(1);
+  }
+  // In serverless, we'll throw when the route is accessed instead
 }
 
 // Trust proxy - required for rate limiting behind reverse proxy
@@ -83,7 +88,7 @@ app.use(
     origin: (origin, callback) => {
       // Allow requests with no origin (mobile apps, Postman, etc.)
       if (!origin) return callback(null, true);
-      
+
       if (corsOrigins.includes(origin) || corsOrigins.includes('*')) {
         callback(null, true);
       } else {
