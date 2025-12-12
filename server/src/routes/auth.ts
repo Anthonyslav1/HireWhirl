@@ -10,8 +10,20 @@ import { User, Session, EmailToken } from '../models';
 
 const router = Router();
 
+import crypto from 'crypto';
+
 router.get('/google', (_req, res) => {
-  const url = generateAuthUrl();
+  const state = crypto.randomBytes(32).toString('hex');
+
+  // Store state in a secure, httpOnly cookie (valid for 5 minutes)
+  res.cookie('oauth_state', state, {
+    httpOnly: true,
+    secure: cookies.secure,
+    sameSite: cookies.sameSite,
+    maxAge: 5 * 60 * 1000
+  });
+
+  const url = generateAuthUrl(state);
   res.redirect(url);
 });
 
@@ -36,7 +48,18 @@ async function getOrCreateUser(email: string, name?: string): Promise<string> {
 
 router.get('/google/callback', authLimiter, asyncHandler(async (req, res) => {
   const code = req.query.code as string;
+  const state = req.query.state as string;
+  const savedState = (req as any).cookies?.oauth_state;
+
   if (!code) return res.status(400).send('Missing code');
+
+  // Validate state to prevent CSRF
+  if (!state || !savedState || state !== savedState) {
+    return res.status(403).send('Invalid state parameter (CSRF protection)');
+  }
+
+  // Clear the state cookie
+  res.clearCookie('oauth_state');
 
   const tokens = await exchangeCodeForTokens(code);
 

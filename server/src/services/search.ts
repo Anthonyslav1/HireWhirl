@@ -67,7 +67,9 @@ export async function searchTwitterAdvanced(params: {
   if (location && location.trim()) {
     const loc = location.trim();
     // Prefer a plain quoted term to avoid unsupported operators
-    parts.push(`"${loc}"`);
+    // Security Fix: Escape quotes to prevent query injection
+    const safeLoc = loc.replace(/"/g, '\\"');
+    parts.push(`"${safeLoc}"`);
     if (radius) parts.push(`within:${radius}`); // might be ignored if unsupported
   }
   parts.push('-is:retweet');
@@ -259,7 +261,8 @@ async function normalizeWebResults(results: Array<{ url: string; title?: string;
     let enhancedTitle = r.title;
     if (source === 'linkedin' && raw.includes('hiring') || raw.includes('looking for')) {
       // Try to extract the person's name or company from the content
-      const nameMatch = raw.match(/(?:I'm|We're|I am|We are)\s+([A-Z][a-zA-Z\s&.,-]+?)(?:\s|$|,|\.|!|\?)/i);
+      // Security Fix: ReDoS Prevention - Use bounded quantifiers and avoid nested backtracking
+      const nameMatch = raw.match(/(?:I'm|We're|I am|We are)\s+([A-Z][\w\s&.,-]{1,50})(?=[.,!?]|$)/i);
       if (nameMatch) {
         enhancedTitle = `Job Post by ${nameMatch[1].trim()}`;
       } else if (company) {

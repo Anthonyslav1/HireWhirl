@@ -2,6 +2,7 @@ import rateLimit from 'express-rate-limit';
 import slowDown from 'express-slow-down';
 import { Request, Response, NextFunction } from 'express';
 import { body, validationResult, ValidationChain } from 'express-validator';
+import validator from 'validator';
 
 // Rate limiting for general API requests
 export const apiLimiter = rateLimit({
@@ -80,26 +81,26 @@ export const validations = {
     .isEmail()
     .normalizeEmail()
     .withMessage('Invalid email address'),
-  
+
   jobPostId: body('job_post_id')
     .optional()
     .trim()
     .isUUID()
     .withMessage('Invalid job post ID'),
-  
+
   style: body('style')
     .optional()
     .trim()
     .isIn(['formal', 'friendly', 'concise', 'enthusiastic'])
     .withMessage('Invalid style option'),
-  
+
   query: body('query')
     .trim()
     .notEmpty()
     .withMessage('Query is required')
     .isLength({ min: 3, max: 500 })
     .withMessage('Query must be between 3 and 500 characters'),
-  
+
   sources: body('sources')
     .optional()
     .isArray()
@@ -123,8 +124,9 @@ export const sanitizeInput = (req: Request, res: Response, next: NextFunction) =
   // Remove any potentially dangerous characters from string inputs
   const sanitize = (obj: any): any => {
     if (typeof obj === 'string') {
-      // Remove null bytes
-      return obj.replace(/\0/g, '');
+      // Security Fix: Escape HTML entities to prevent XSS (OWASP Recommendation)
+      // Removes null bytes and escapes <, >, &, ', "
+      return validator.escape(obj.replace(/\0/g, ''));
     }
     if (Array.isArray(obj)) {
       return obj.map(sanitize);
@@ -158,13 +160,13 @@ export const sanitizeInput = (req: Request, res: Response, next: NextFunction) =
 export const preventParameterPollution = (req: Request, res: Response, next: NextFunction) => {
   // Ensure query parameters are not arrays unless expected
   const safeParams = ['sources', 'synonymsTerms'];
-  
+
   for (const key in req.query) {
     if (Array.isArray(req.query[key]) && !safeParams.includes(key)) {
       req.query[key] = (req.query[key] as string[])[0];
     }
   }
-  
+
   next();
 };
 
@@ -185,17 +187,32 @@ export const validateFileUpload = (req: Request, res: Response, next: NextFuncti
   const allowedExtensions = ['.pdf', '.doc', '.docx', '.txt'];
   const fileExtension = file.originalname.toLowerCase().slice(file.originalname.lastIndexOf('.'));
 
-  // Check mime type
+  // Security Fix: Strict MIME-Exteions Mapping
+  const mimeToExt: Record<string, string[]> = {
+    'application/pdf': ['.pdf'],
+    'application/msword': ['.doc'],
+    'application/vnd.openxmlformats-officedocument.wordprocessingml.document': ['.docx'],
+    'text/plain': ['.txt'],
+  };
+
+  // Check mime type presence
   if (!allowedMimeTypes.includes(file.mimetype)) {
     return res.status(400).json({
       error: 'Invalid file type. Only PDF, DOC, DOCX, and TXT files are allowed.',
     });
   }
 
-  // Check file extension
+  // Check extension presence
   if (!allowedExtensions.includes(fileExtension)) {
     return res.status(400).json({
       error: 'Invalid file extension. Only .pdf, .doc, .docx, and .txt files are allowed.',
+    });
+  }
+
+  // Strict Mismatch Check (prevent 'test.pdf' with 'text/plain')
+  if (!mimeToExt[file.mimetype] || !mimeToExt[file.mimetype].includes(fileExtension)) {
+    return res.status(400).json({
+      error: 'File type mismatch. The file extension does not match its content type.',
     });
   }
 
@@ -208,12 +225,15 @@ export const validateFileUpload = (req: Request, res: Response, next: NextFuncti
   }
 
   // Check for double extensions (e.g., file.pdf.exe)
+  // Security Fix: Prevent double extension tricks
   const nameParts = file.originalname.split('.');
   if (nameParts.length > 2) {
     return res.status(400).json({
       error: 'Invalid file name. Multiple extensions are not allowed.',
     });
   }
+
+  // TODO: Add magic byte verification using 'file-type' library for robust security
 
   next();
 };

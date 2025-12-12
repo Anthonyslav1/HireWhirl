@@ -98,8 +98,18 @@ router.post('/', requireAuth, aiLimiter, validate([
   });
 
   const from = await getUserEmailAddress(req.userId!);
-  const to = toEmail || job?.contact_email;
-  if (!to) return res.status(400).json({ error: 'No contact email found. Provide toEmail.' });
+
+  // Security Fix: Prevent Open Mail Relay
+  // If applying to a specific job post, force use of that job's contact email.
+  // User cannot override destination email for saved jobs.
+  let to = job?.contact_email;
+
+  if (!job_post_id) {
+    // Only allow manual toEmail if this is a "cold" application (no job post ID)
+    to = toEmail;
+  }
+
+  if (!to) return res.status(400).json({ error: 'No contact email found. If applying manually, provide toEmail.' });
 
   const absResumePath = path.isAbsolute(resume.path) ? resume.path : path.join(process.cwd(), resume.path);
   const filename = path.basename(absResumePath);

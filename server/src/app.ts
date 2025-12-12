@@ -50,7 +50,8 @@ try {
 export { envValidationResult };
 
 // Trust proxy - required for rate limiting behind reverse proxy
-app.set('trust proxy', 1);
+// Security Fix: Explicitly trust only local networks to prevent IP spoofing via X-Forwarded-For
+app.set('trust proxy', ['loopback', 'linklocal', 'uniquelocal']);
 
 // Security headers
 app.use(helmet({
@@ -151,9 +152,10 @@ app.get('/env-check', (_req, res) => {
 });
 
 // Static for uploaded CVs (dev and serverless tmp)
-const isServerless = !!process.env.VERCEL || !!process.env.AWS_LAMBDA_FUNCTION_NAME || process.env.SERVERLESS === '1';
-const uploadsDir = isServerless ? path.join(os.tmpdir(), 'uploads') : path.join(process.cwd(), 'uploads');
-app.use('/uploads', express.static(uploadsDir));
+// REMOVED: Unsafe public access to uploads. Files are served via authenticated routes.
+// const isServerless = !!process.env.VERCEL || !!process.env.AWS_LAMBDA_FUNCTION_NAME || process.env.SERVERLESS === '1';
+// const uploadsDir = isServerless ? path.join(os.tmpdir(), 'uploads') : path.join(process.cwd(), 'uploads');
+// app.use('/uploads', express.static(uploadsDir));
 
 // API Routes
 app.use('/auth', authRouter);

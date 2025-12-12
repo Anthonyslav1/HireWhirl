@@ -55,7 +55,7 @@ router.post('/upload', requireAuth, uploadLimiter, upload.single('file'), valida
     id,
     original_filename: req.file.originalname,
     mime_type: req.file.mimetype,
-    url: `/${relPath}`,
+    url: `/cv/download/${id}`, // Secure download URL
     text_preview: text.slice(0, 800),
   });
 }));
@@ -70,6 +70,33 @@ router.get('/latest', requireAuth, async (req: AuthedRequest, res) => {
   }
 
   res.json({ resume: resume || null });
+});
+
+router.get('/download/:id', requireAuth, async (req: AuthedRequest, res) => {
+  try {
+    const resume = await Resume.findOne({ _id: req.params.id, user_id: req.userId });
+    if (!resume) return res.status(404).json({ error: 'Resume not found' });
+
+    // Determine absolute path safely
+    const isServerless = !!process.env.VERCEL || !!process.env.AWS_LAMBDA_FUNCTION_NAME || process.env.SERVERLESS === '1';
+    let safePath = resume.path;
+
+    // If path is relative, resolve it
+    if (!path.isAbsolute(safePath)) {
+      safePath = path.resolve(process.cwd(), safePath);
+    }
+
+    // Ensure file exists
+    if (!fs.existsSync(safePath)) {
+      // Fallback for serverless or moved files? 
+      // In a real prod setup, use S3. For now, just 404.
+      return res.status(404).json({ error: 'File not found on server' });
+    }
+
+    res.download(safePath, resume.original_filename);
+  } catch (error) {
+    res.status(500).json({ error: 'Download failed' });
+  }
 });
 
 export default router;
